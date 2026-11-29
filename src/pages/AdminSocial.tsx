@@ -152,6 +152,54 @@ const AdminSocial = () => {
     }
   };
 
+  const handleConnectTikTok = async () => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) { toast({ title: "Error", description: "Not authenticated", variant: "destructive" }); return; }
+
+      const res = await supabase.functions.invoke("tiktok-oauth-start", {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+
+      if (res.error || res.data?.error) {
+        toast({ title: "Configuration Error", description: res.error?.message || res.data?.error || "Could not initiate TikTok login", variant: "destructive" });
+        return;
+      }
+
+      if (res.data?.url) {
+        window.location.href = res.data.url;
+      } else {
+        toast({ title: "Error", description: "Could not initiate TikTok login", variant: "destructive" });
+      }
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message || "OAuth start failed", variant: "destructive" });
+    }
+  };
+
+  const handleConnectLinkedIn = async () => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) { toast({ title: "Error", description: "Not authenticated", variant: "destructive" }); return; }
+
+      const res = await supabase.functions.invoke("linkedin-oauth-start", {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+
+      if (res.error || res.data?.error) {
+        toast({ title: "Configuration Error", description: res.error?.message || res.data?.error || "Could not initiate LinkedIn login", variant: "destructive" });
+        return;
+      }
+
+      if (res.data?.url) {
+        window.location.href = res.data.url;
+      } else {
+        toast({ title: "Error", description: "Could not initiate LinkedIn login", variant: "destructive" });
+      }
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message || "OAuth start failed", variant: "destructive" });
+    }
+  };
+
   const handleVerifyConnection = async (platform: string) => {
     setTesting(true);
     try {
@@ -447,10 +495,8 @@ const AdminSocial = () => {
                         <CardTitle className="text-base flex items-center gap-2">
                           <span className="text-2xl">{p.icon}</span> {p.name}
                         </CardTitle>
-                        <Badge variant={isLimited ? "secondary" : isConnected ? "default" : "secondary"} className="text-xs">
-                          {isLimited ? (
-                            "Limited / Coming soon"
-                          ) : isConnected ? (
+                        <Badge variant={isConnected ? "default" : "secondary"} className="text-xs">
+                          {isConnected ? (
                             <><CheckCircle2 className="h-3 w-3 mr-1" /> Verified</>
                           ) : (
                             <><AlertCircle className="h-3 w-3 mr-1" /> Not Connected</>
@@ -475,63 +521,61 @@ const AdminSocial = () => {
                         </p>
                       )}
 
-                      {!isLimited ? (
-                        <div className="space-y-2 pt-2">
-                          <div className="flex gap-2">
-                            <Button
-                              variant={isConnected ? "outline" : "default"}
-                              size="sm"
-                              className="flex-1 gap-1 text-xs"
-                              onClick={() => {
-                                if (key === "facebook" || key === "instagram") {
-                                  handleConnectFacebook();
-                                } else {
-                                  openEdit(key);
-                                }
-                              }}
-                            >
-                              <Settings className="h-3 w-3" />
-                              {isConnected ? "Reconnect" : key === "facebook" || key === "instagram" ? "Connect with Facebook" : "Connect"}
-                            </Button>
-                            {isConnected && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="text-xs text-destructive hover:text-destructive"
-                                onClick={() => handleDisconnect(key)}
-                              >
-                                Disconnect
-                              </Button>
-                            )}
-                          </div>
+                      <div className="space-y-2 pt-2">
+                        <div className="flex gap-2">
+                          <Button
+                            variant={isConnected ? "outline" : "default"}
+                            size="sm"
+                            className="flex-1 gap-1 text-xs"
+                            onClick={() => {
+                              if (key === "facebook" || key === "instagram") {
+                                handleConnectFacebook();
+                              } else if (key === "tiktok") {
+                                handleConnectTikTok();
+                              } else if (key === "linkedin") {
+                                handleConnectLinkedIn();
+                              } else {
+                                openEdit(key);
+                              }
+                            }}
+                          >
+                            <Settings className="h-3 w-3" />
+                            {isConnected ? "Reconnect" : key === "facebook" || key === "instagram" ? "Connect with Facebook" : key === "tiktok" ? "Connect with TikTok" : key === "linkedin" ? "Connect with LinkedIn" : "Connect"}
+                          </Button>
                           {isConnected && (
-                            <div className="flex gap-2 pt-1">
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                className="flex-1 text-[11px]"
-                                onClick={() => handleVerifyConnection(key)}
-                                disabled={testing}
-                              >
-                                Verify Connection
-                              </Button>
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                className="flex-1 text-[11px]"
-                                onClick={() => handleTestConnection(key)}
-                                disabled={testing}
-                              >
-                                Send Test Message
-                              </Button>
-                            </div>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="text-xs text-destructive hover:text-destructive"
+                              onClick={() => handleDisconnect(key)}
+                            >
+                              Disconnect
+                            </Button>
                           )}
                         </div>
-                      ) : (
-                        <p className="text-[11px] text-muted-foreground italic pt-2">
-                          {key === "tiktok" ? "Messaging & comment automation requires approved TikTok API access." : "LinkedIn does not offer a public DM/InMail API. Automated scraping violates terms."}
-                        </p>
-                      )}
+                        {isConnected && (
+                          <div className="flex gap-2 pt-1">
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              className="flex-1 text-[11px]"
+                              onClick={() => handleVerifyConnection(key)}
+                              disabled={testing}
+                            >
+                              Verify Connection
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              className="flex-1 text-[11px]"
+                              onClick={() => handleTestConnection(key)}
+                              disabled={testing}
+                            >
+                              Send Test Message
+                            </Button>
+                          </div>
+                        )}
+                      </div>
                     </CardContent>
                   </Card>
                 );
