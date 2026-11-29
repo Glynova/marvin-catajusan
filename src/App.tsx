@@ -12,6 +12,7 @@ import AdminResume from "./pages/AdminResume.tsx";
 import AdminSocial from "./pages/AdminSocial.tsx";
 import AdminCalendar from "./pages/AdminCalendar.tsx";
 import CalendarWorkspace from "./pages/CalendarWorkspace.tsx";
+import PrivacyPolicy from "./pages/PrivacyPolicy.tsx";
 
 const queryClient = new QueryClient();
 
@@ -24,6 +25,7 @@ const App = () => (
         <Routes>
           <Route path="/" element={<Index />} />
           <Route path="/calendar" element={<CalendarWorkspace />} />
+          <Route path="/privacy-policy" element={<PrivacyPolicy />} />
           <Route path="/admin-portal" element={<AdminLogin />} />
           <Route path="/admin/leads" element={<AdminLeads />} />
           <Route path="/admin/calendar" element={<AdminCalendar />} />

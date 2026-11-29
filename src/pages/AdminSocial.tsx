@@ -112,6 +112,7 @@ const AdminSocial = () => {
   const [testingBot, setTestingBot] = useState(false);
   const [testMessage, setTestMessage] = useState("Hi, I need help with marketing services");
   const [testResult, setTestResult] = useState<{ trigger_matched: boolean; matched_word: string; ai_used: boolean; bot_reply: string } | null>(null);
+  const [debugInfo, setDebugInfo] = useState<{ reachable: boolean; envPresent: boolean; checking: boolean }>({ reachable: false, envPresent: false, checking: true });
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -121,6 +122,59 @@ const AdminSocial = () => {
   const IG_WEBHOOK_URL = `${WEBHOOK_BASE}/instagram-webhook`;
   const VERIFY_TOKEN = "glynova_fb_verify_2024";
   const IG_VERIFY_TOKEN = "glynova_ig_verify_2024";
+
+  const handleConnectFacebook = async () => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) { toast({ title: "Error", description: "Not authenticated", variant: "destructive" }); return; }
+
+      const res = await supabase.functions.invoke("fb-oauth-start", {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+
+      if (res.error) {
+        toast({ title: "Configuration Error", description: res.error.message || "Could not initiate Facebook login", variant: "destructive" });
+        return;
+      }
+
+      if (res.data?.error) {
+        toast({ title: "Configuration Error", description: res.data.error, variant: "destructive" });
+        return;
+      }
+
+      if (res.data?.url) {
+        window.location.href = res.data.url;
+      } else {
+        toast({ title: "Error", description: "Could not initiate Facebook login", variant: "destructive" });
+      }
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message || "OAuth start failed", variant: "destructive" });
+    }
+  };
+
+  const handleVerifyConnection = async (platform: string) => {
+    setTesting(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return;
+
+      const res = await supabase.functions.invoke("verify-connection", {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+        body: { platform },
+      });
+
+      if (res.data?.verified) {
+        toast({ title: "✅ Verified!", description: `Connected to ${res.data.page_name}` });
+        await fetchConnections();
+      } else {
+        toast({ title: "Verification Failed", description: res.data?.reason || "Token invalid", variant: "destructive" });
+      }
+    } catch {
+      toast({ title: "Error", description: "Verification failed", variant: "destructive" });
+    } finally {
+      setTesting(false);
+    }
+  };
 
   const handleTestConnection = async (platform: string) => {
     if (platform !== "facebook") {
@@ -158,6 +212,16 @@ const AdminSocial = () => {
 
   useEffect(() => {
     const init = async () => {
+      const params = new URLSearchParams(window.location.search);
+      const errParam = params.get("error");
+      const connParam = params.get("connected");
+      const pageParam = params.get("page");
+      if (errParam) {
+        toast({ title: "Facebook Login Error", description: decodeURIComponent(errParam), variant: "destructive" });
+      } else if (connParam) {
+        toast({ title: "✅ Connected!", description: `Successfully connected to Facebook Page: ${pageParam || "Page"}` });
+      }
+
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { navigate("/admin-portal"); return; }
       const { data: roles } = await supabase
@@ -175,6 +239,20 @@ const AdminSocial = () => {
       await fetchChatbotConfig();
       await fetchUnreadCount();
       setLoading(false);
+
+      // Check debug info
+      try {
+        const res = await supabase.functions.invoke("fb-oauth-start", {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        });
+        setDebugInfo({
+          reachable: !res.error,
+          envPresent: !res.data?.error && !!res.data?.url,
+          checking: false,
+        });
+      } catch {
+        setDebugInfo({ reachable: false, envPresent: false, checking: false });
+      }
     };
     init();
   }, []);
@@ -327,7 +405,18 @@ const AdminSocial = () => {
           <h1 className="font-heading text-2xl font-bold flex items-center gap-2">
             <Share2 className="h-6 w-6 text-primary" /> Social Platform Integrations
           </h1>
-          <p className="text-muted-foreground text-sm mt-1">Connect your social accounts by entering API credentials below.</p>
+          <p className="text-muted-foreground text-sm mt-1">Connect your accounts with one click. No API keys needed.</p>
+        </div>
+
+        <div className="mb-6 p-3 rounded-lg bg-secondary/50 border border-border text-xs flex flex-col sm:flex-row items-center justify-between gap-2">
+          <span className="font-medium text-muted-foreground flex items-center gap-2">
+            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+            Meta OAuth Debug Status:
+          </span>
+          <div className="flex gap-4 text-muted-foreground tabular-nums">
+            <span>Function Reachable: <strong className={debugInfo.reachable ? "text-emerald-500" : "text-destructive"}>{debugInfo.checking ? "Checking..." : debugInfo.reachable ? "Yes" : "No"}</strong></span>
+            <span>Env Vars Present: <strong className={debugInfo.envPresent ? "text-emerald-500" : "text-destructive"}>{debugInfo.checking ? "Checking..." : debugInfo.envPresent ? "Yes" : "No"}</strong></span>
+          </div>
         </div>
 
         <Tabs defaultValue="platforms" className="space-y-6">
@@ -349,6 +438,8 @@ const AdminSocial = () => {
               {Object.entries(platformMeta).map(([key, p]) => {
                 const conn = getConn(key);
                 const isConnected = conn?.connected || false;
+                const isLimited = key === "tiktok" || key === "linkedin";
+
                 return (
                   <Card key={key} className={`border-border bg-card transition-colors ${isConnected ? "border-primary/30" : "hover:border-primary/20"}`}>
                     <CardHeader className="pb-3">
@@ -356,9 +447,11 @@ const AdminSocial = () => {
                         <CardTitle className="text-base flex items-center gap-2">
                           <span className="text-2xl">{p.icon}</span> {p.name}
                         </CardTitle>
-                        <Badge variant={isConnected ? "default" : "secondary"} className="text-xs">
-                          {isConnected ? (
-                            <><CheckCircle2 className="h-3 w-3 mr-1" /> Connected</>
+                        <Badge variant={isLimited ? "secondary" : isConnected ? "default" : "secondary"} className="text-xs">
+                          {isLimited ? (
+                            "Limited / Coming soon"
+                          ) : isConnected ? (
+                            <><CheckCircle2 className="h-3 w-3 mr-1" /> Verified</>
                           ) : (
                             <><AlertCircle className="h-3 w-3 mr-1" /> Not Connected</>
                           )}
@@ -375,27 +468,70 @@ const AdminSocial = () => {
                           </li>
                         ))}
                       </ul>
-                      <div className="flex gap-2">
-                        <Button
-                          variant={isConnected ? "outline" : "default"}
-                          size="sm"
-                          className="flex-1 gap-1 text-xs"
-                          onClick={() => openEdit(key)}
-                        >
-                          <Settings className="h-3 w-3" />
-                          {isConnected ? "Edit Credentials" : "Add Credentials"}
-                        </Button>
-                        {isConnected && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-xs text-destructive hover:text-destructive"
-                            onClick={() => handleDisconnect(key)}
-                          >
-                            Disconnect
-                          </Button>
-                        )}
-                      </div>
+
+                      {key === "whatsapp" && (
+                        <p className="text-[11px] text-muted-foreground italic">
+                          Note: Free-form replies allowed within 24h of customer message. Use template messages outside window.
+                        </p>
+                      )}
+
+                      {!isLimited ? (
+                        <div className="space-y-2 pt-2">
+                          <div className="flex gap-2">
+                            <Button
+                              variant={isConnected ? "outline" : "default"}
+                              size="sm"
+                              className="flex-1 gap-1 text-xs"
+                              onClick={() => {
+                                if (key === "facebook" || key === "instagram") {
+                                  handleConnectFacebook();
+                                } else {
+                                  openEdit(key);
+                                }
+                              }}
+                            >
+                              <Settings className="h-3 w-3" />
+                              {isConnected ? "Reconnect" : key === "facebook" || key === "instagram" ? "Connect with Facebook" : "Connect"}
+                            </Button>
+                            {isConnected && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="text-xs text-destructive hover:text-destructive"
+                                onClick={() => handleDisconnect(key)}
+                              >
+                                Disconnect
+                              </Button>
+                            )}
+                          </div>
+                          {isConnected && (
+                            <div className="flex gap-2 pt-1">
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                className="flex-1 text-[11px]"
+                                onClick={() => handleVerifyConnection(key)}
+                                disabled={testing}
+                              >
+                                Verify Connection
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                className="flex-1 text-[11px]"
+                                onClick={() => handleTestConnection(key)}
+                                disabled={testing}
+                              >
+                                Send Test Message
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-muted-foreground italic pt-2">
+                          {key === "tiktok" ? "Messaging & comment automation requires approved TikTok API access." : "LinkedIn does not offer a public DM/InMail API. Automated scraping violates terms."}
+                        </p>
+                      )}
                     </CardContent>
                   </Card>
                 );

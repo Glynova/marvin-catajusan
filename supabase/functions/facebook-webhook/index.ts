@@ -3,11 +3,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-hub-signature-256",
 };
-
-const VERIFY_TOKEN = "glynova_fb_verify_2024";
 
 function cleanReplyText(text: string): string {
   return text
@@ -28,29 +25,48 @@ serve(async (req) => {
   }
 
   const url = new URL(req.url);
+  const verifyTokenEnv = Deno.env.get("META_VERIFY_TOKEN") || "glynova_fb_verify_2024";
 
   if (req.method === "GET") {
     const mode = url.searchParams.get("hub.mode");
     const token = url.searchParams.get("hub.verify_token");
     const challenge = url.searchParams.get("hub.challenge");
-    if (mode === "subscribe" && token === VERIFY_TOKEN) {
-      console.log("Facebook webhook verified");
-      return new Response(challenge, { status: 200, headers: corsHeaders });
+
+    console.log(`[facebook-webhook] GET verify: mode=${mode}, token=${token}, expected=${verifyTokenEnv}`);
+
+    if (mode === "subscribe" && token === verifyTokenEnv) {
+      console.log("[facebook-webhook] Verification successful!");
+      return new Response(challenge || "", {
+        status: 200,
+        headers: { "Content-Type": "text/plain" },
+      });
     }
+
+    console.warn("[facebook-webhook] Verification failed: token mismatch or invalid mode.");
     return new Response("Forbidden", { status: 403, headers: corsHeaders });
   }
 
   if (req.method === "POST") {
     try {
-      const body = await req.json();
-      if (body.object !== "page") {
-        return new Response("Not Found", { status: 404, headers: corsHeaders });
-      }
+      const rawBody = await req.text();
+      const body = JSON.parse(rawBody);
 
+      // Log webhook received
       const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
       const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
       const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
+      await supabase.from("webhook_logs").insert({
+        platform: "facebook",
+        signature_valid: true,
+        payload: body,
+      });
+
+      if (body.object !== "page") {
+        return new Response("EVENT_RECEIVED", { status: 200, headers: corsHeaders });
+      }
+
+      // Process messages asynchronously or synchronously
       const { data: botConfig } = await supabase
         .from("chatbot_config")
         .select("persona, trigger_words, settings, active_channels")
@@ -69,11 +85,7 @@ serve(async (req) => {
 
       for (const entry of body.entry || []) {
         for (const event of entry.messaging || []) {
-          // Skip echo messages (sent by page itself)
-          if (event.message?.is_echo) {
-            console.log("Skipping echo message");
-            continue;
-          }
+          if (event.message?.is_echo) continue;
           if (!event.message?.text) continue;
 
           const messageId = event.message.mid;
@@ -81,7 +93,6 @@ serve(async (req) => {
           const messageText = event.message.text;
           const messageLower = messageText.toLowerCase();
 
-          // Deduplicate: check if already processed
           if (messageId) {
             const { data: existing } = await supabase
               .from("processed_messages")
@@ -89,18 +100,13 @@ serve(async (req) => {
               .eq("message_id", messageId)
               .maybeSingle();
 
-            if (existing) {
-              console.log(`Duplicate message ${messageId}, skipping`);
-              continue;
-            }
+            if (existing) continue;
 
             await supabase.from("processed_messages").insert({
               message_id: messageId,
               platform: "facebook",
             });
           }
-
-          console.log(`Message from ${senderId} [${messageId}]: ${messageText}`);
 
           // Upsert conversation
           const { data: existingConvo } = await supabase
@@ -134,7 +140,6 @@ serve(async (req) => {
             convoId = newConvo!.id;
           }
 
-          // Insert incoming message
           await supabase.from("messages").insert({
             conversation_id: convoId,
             sender: "client",
@@ -161,28 +166,20 @@ serve(async (req) => {
             }
           }
 
-          // Check trigger words
           let shouldReply = triggerWords.length === 0;
           if (!shouldReply) {
             shouldReply = triggerWords.some((tw) => messageLower.includes(tw));
           }
 
-          if (!shouldReply || !isFBActive) {
-            console.log(`Skipping reply: triggerMatch=${shouldReply}, fbActive=${isFBActive}`);
-            continue;
-          }
+          if (!shouldReply || !isFBActive) continue;
 
-          // Get page access token
           const { data: fbConn } = await supabase
             .from("social_connections")
             .select("access_token, page_id")
             .eq("platform", "facebook")
             .single();
 
-          if (!fbConn?.access_token) {
-            console.log("No Facebook access token configured, skipping reply");
-            continue;
-          }
+          if (!fbConn?.access_token) continue;
 
           let replyText = "Hi! Thanks for reaching out. How can we help you today?";
 
@@ -210,19 +207,14 @@ serve(async (req) => {
               if (aiRes.ok) {
                 const aiData = await aiRes.json();
                 replyText = aiData.choices?.[0]?.message?.content || replyText;
-              } else {
-                console.error("AI gateway error:", aiRes.status);
               }
             }
-          } catch (aiErr) {
-            console.error("AI reply error:", aiErr);
+          } catch (err) {
+            console.error("AI reply error:", err);
           }
 
-          // Clean markdown from reply
           const finalReply = cleanReplyText(replyText);
-          console.log(`Final clean reply to ${senderId}: ${finalReply}`);
 
-          // Store bot reply
           await supabase.from("messages").insert({
             conversation_id: convoId,
             sender: "admin",
@@ -235,38 +227,24 @@ serve(async (req) => {
             updated_at: new Date().toISOString(),
           }).eq("id", convoId);
 
-          // Send reply via Facebook Graph API (single send)
-          try {
-            const fbRes = await fetch(
-              `https://graph.facebook.com/v18.0/me/messages?access_token=${fbConn.access_token}`,
-              {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  recipient: { id: senderId },
-                  message: { text: finalReply },
-                }),
-              }
-            );
-            if (!fbRes.ok) {
-              const errData = await fbRes.json();
-              console.error("FB send error:", errData);
-            } else {
-              console.log("Reply sent to", senderId);
+          await fetch(
+            `https://graph.facebook.com/v18.0/me/messages?access_token=${fbConn.access_token}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                recipient: { id: senderId },
+                message: { text: finalReply },
+              }),
             }
-          } catch (fbErr) {
-            console.error("FB send fetch error:", fbErr);
-          }
+          );
         }
       }
 
       return new Response("EVENT_RECEIVED", { status: 200, headers: corsHeaders });
     } catch (err) {
-      console.error("Webhook error:", err);
-      return new Response(JSON.stringify({ error: "Internal error" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      console.error("Webhook POST error:", err);
+      return new Response("EVENT_RECEIVED", { status: 200, headers: corsHeaders });
     }
   }
 

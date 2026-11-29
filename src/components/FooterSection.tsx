@@ -103,6 +103,14 @@ const FooterSection = () => {
                   Admin Workspace
                 </a>
               </li>
+              <li>
+                <a
+                  href="/privacy-policy"
+                  className="text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  Data Privacy Protection
+                </a>
+              </li>
             </ul>
           </div>
         </div>

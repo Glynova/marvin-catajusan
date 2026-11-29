@@ -132,7 +132,6 @@ const LeadCaptureSection = () => {
 
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [showGoogleSync, setShowGoogleSync] = useState(false);
   const [lastLead, setLastLead] = useState<PrefillLeadData | null>(null);
   const [confirmedDetails, setConfirmedDetails] = useState<{
     name: string;
@@ -374,24 +373,11 @@ const LeadCaptureSection = () => {
                 <div className="flex flex-wrap items-center gap-2.5">
                   <Button
                     type="button"
-                    variant="hero"
-                    size="sm"
-                    onClick={() => setShowGoogleSync((prev) => !prev)}
-                    className="gap-1.5 whitespace-nowrap"
-                  >
-                    <CalendarDays className="h-4 w-4" />
-                    {showGoogleSync
-                      ? "Hide Google Calendar Sync"
-                      : "Confirm on Google Calendar & Email Link"}
-                  </Button>
-                  <Button
-                    type="button"
                     variant="outline"
                     size="sm"
                     onClick={() => {
                       setSubmitted(false);
                       setAiResponse("");
-                      setShowGoogleSync(false);
                     }}
                     className="whitespace-nowrap"
                   >
@@ -418,7 +404,7 @@ const LeadCaptureSection = () => {
                 </div>
               )}
 
-              {showGoogleSync && lastLead && (
+              {lastLead && (
                 <div className="pt-2 border-t border-border">
                   <GoogleCalendarWorkspace
                     variant="compact"

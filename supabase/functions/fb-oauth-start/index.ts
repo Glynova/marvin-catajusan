@@ -1,0 +1,68 @@
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  try {
+    const appId = Deno.env.get("META_APP_ID");
+    const appSecret = Deno.env.get("META_APP_SECRET");
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+
+    const missing: string[] = [];
+    if (!appId) missing.push("META_APP_ID");
+    if (!appSecret) missing.push("META_APP_SECRET");
+    if (!supabaseUrl) missing.push("SUPABASE_URL");
+
+    if (missing.length > 0) {
+      const errMessage = `Missing required environment variable(s): ${missing.join(", ")}. Please configure them in Supabase Edge Function Secrets.`;
+      console.error(`[fb-oauth-start] Error: ${errMessage}`);
+      return new Response(
+        JSON.stringify({ error: errMessage }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const redirectUri = `${supabaseUrl}/functions/v1/fb-oauth-callback`;
+    const state = crypto.randomUUID();
+
+    // Optionally store state in webhook_logs for audit
+    const serviceClient = createClient(supabaseUrl, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    await serviceClient.from("webhook_logs").insert({
+      platform: "facebook_oauth_start",
+      signature_valid: true,
+      payload: { state, redirect_uri: redirectUri },
+    });
+
+    const scopes = [
+      "pages_show_list",
+      "pages_messaging",
+      "pages_manage_metadata",
+      "pages_read_engagement",
+      "pages_read_user_content",
+      "pages_manage_engagement",
+    ].join(",");
+
+    const authUrl = `https://www.facebook.com/v21.0/dialog/oauth?client_id=${appId}&redirect_uri=${encodeURIComponent(
+      redirectUri
+    )}&state=${state}&response_type=code&scope=${encodeURIComponent(scopes)}`;
+
+    return new Response(
+      JSON.stringify({ url: authUrl, debug: { reachable: true, env_present: true } }),
+      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  } catch (err) {
+    console.error("[fb-oauth-start] Uncaught error:", err);
+    return new Response(
+      JSON.stringify({ error: err.message || "Internal server error during OAuth start" }),
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+});
