@@ -116,12 +116,32 @@ const AdminSocial = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
 
-  const WEBHOOK_BASE = `https://euwolzjbeczplmskxnpr.supabase.co/functions/v1`;
+  const supabaseUrl = (supabase as any).supabaseUrl || import.meta.env.VITE_SUPABASE_URL || "https://pgvjcsdumrynlimmvnnp.supabase.co";
+  const WEBHOOK_BASE = `${supabaseUrl}/functions/v1`;
   const WEBHOOK_URL = `${WEBHOOK_BASE}/facebook-webhook`;
   const WA_WEBHOOK_URL = `${WEBHOOK_BASE}/whatsapp-webhook`;
   const IG_WEBHOOK_URL = `${WEBHOOK_BASE}/instagram-webhook`;
   const VERIFY_TOKEN = "glynova_fb_verify_2024";
   const IG_VERIFY_TOKEN = "glynova_ig_verify_2024";
+
+  const formatInvokeError = (err: any, res: any, defaultMsg: string) => {
+    console.error(`[AdminSocial] Error:`, err, res?.error, res?.data);
+    if (res?.error) {
+      const msg = res.error.message || JSON.stringify(res.error);
+      if (msg.includes("500") || msg.includes("Internal")) return `Function returned 500: ${msg}`;
+      if (msg.includes("Failed to send") || msg.includes("NetworkError") || msg.includes("fetch")) return "Backend URL not reachable (CORS blocked or network error)";
+      return msg;
+    }
+    if (res?.data?.error) {
+      return res.data.error;
+    }
+    if (err) {
+      const errMsg = err.message || String(err);
+      if (errMsg.includes("Failed to fetch") || errMsg.includes("NetworkError")) return "Backend URL not reachable (CORS blocked or network error)";
+      return errMsg;
+    }
+    return defaultMsg;
+  };
 
   const handleConnectFacebook = async () => {
     try {
@@ -132,13 +152,9 @@ const AdminSocial = () => {
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
 
-      if (res.error) {
-        toast({ title: "Configuration Error", description: res.error.message || "Could not initiate Facebook login", variant: "destructive" });
-        return;
-      }
-
-      if (res.data?.error) {
-        toast({ title: "Configuration Error", description: res.data.error, variant: "destructive" });
+      if (res.error || res.data?.error) {
+        const errMsg = formatInvokeError(null, res, "Could not initiate Facebook login");
+        toast({ title: "Connection Failed", description: errMsg, variant: "destructive" });
         return;
       }
 
@@ -148,7 +164,8 @@ const AdminSocial = () => {
         toast({ title: "Error", description: "Could not initiate Facebook login", variant: "destructive" });
       }
     } catch (err: any) {
-      toast({ title: "Error", description: err.message || "OAuth start failed", variant: "destructive" });
+      const errMsg = formatInvokeError(err, null, "OAuth start failed");
+      toast({ title: "Error", description: errMsg, variant: "destructive" });
     }
   };
 
@@ -162,7 +179,8 @@ const AdminSocial = () => {
       });
 
       if (res.error || res.data?.error) {
-        toast({ title: "Configuration Error", description: res.error?.message || res.data?.error || "Could not initiate TikTok login", variant: "destructive" });
+        const errMsg = formatInvokeError(null, res, "Could not initiate TikTok login");
+        toast({ title: "Connection Failed", description: errMsg, variant: "destructive" });
         return;
       }
 
@@ -172,7 +190,8 @@ const AdminSocial = () => {
         toast({ title: "Error", description: "Could not initiate TikTok login", variant: "destructive" });
       }
     } catch (err: any) {
-      toast({ title: "Error", description: err.message || "OAuth start failed", variant: "destructive" });
+      const errMsg = formatInvokeError(err, null, "OAuth start failed");
+      toast({ title: "Error", description: errMsg, variant: "destructive" });
     }
   };
 
@@ -186,7 +205,8 @@ const AdminSocial = () => {
       });
 
       if (res.error || res.data?.error) {
-        toast({ title: "Configuration Error", description: res.error?.message || res.data?.error || "Could not initiate LinkedIn login", variant: "destructive" });
+        const errMsg = formatInvokeError(null, res, "Could not initiate LinkedIn login");
+        toast({ title: "Connection Failed", description: errMsg, variant: "destructive" });
         return;
       }
 
@@ -196,7 +216,8 @@ const AdminSocial = () => {
         toast({ title: "Error", description: "Could not initiate LinkedIn login", variant: "destructive" });
       }
     } catch (err: any) {
-      toast({ title: "Error", description: err.message || "OAuth start failed", variant: "destructive" });
+      const errMsg = formatInvokeError(err, null, "OAuth start failed");
+      toast({ title: "Error", description: errMsg, variant: "destructive" });
     }
   };
 
