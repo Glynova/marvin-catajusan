@@ -110,17 +110,45 @@ const UnifiedInbox = () => {
   const handleSendReply = async () => {
     if (!replyText.trim() || !selectedConvo) return;
     setSending(true);
+    const textToSend = replyText.trim();
     const { error } = await supabase.from("messages").insert({
       conversation_id: selectedConvo.id,
       sender: "admin",
-      message_text: replyText.trim(),
+      message_text: textToSend,
       platform: selectedConvo.platform,
     });
     if (!error) {
       await supabase.from("conversations").update({
-        last_message: replyText.trim(),
+        last_message: textToSend,
         updated_at: new Date().toISOString(),
       }).eq("id", selectedConvo.id);
+
+      if (selectedConvo.platform === "facebook") {
+        try {
+          const { data: conn } = await supabase
+            .from("social_connections")
+            .select("access_token")
+            .eq("platform", "facebook")
+            .maybeSingle();
+
+          if (conn?.access_token) {
+            await fetch(
+              `https://graph.facebook.com/v18.0/me/messages?access_token=${conn.access_token}`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  recipient: { id: selectedConvo.sender_id },
+                  message: { text: textToSend },
+                }),
+              }
+            );
+          }
+        } catch (fbErr) {
+          console.error("Failed to sync reply back to Facebook:", fbErr);
+        }
+      }
+
       setReplyText("");
     } else {
       toast({ title: "Error", description: "Failed to send message", variant: "destructive" });
