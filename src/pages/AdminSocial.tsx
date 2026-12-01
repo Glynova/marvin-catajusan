@@ -154,7 +154,8 @@ const AdminSocial = () => {
       });
 
       if (res.error || res.data?.error) {
-        toast({ title: "Connection Notice", description: "Edge function unavailable. Opening credential entry...", variant: "default" });
+        const errorMsg = res.error?.message || res.data?.error || "Edge function returned a non-2xx status code";
+        toast({ title: "Edge Function Error", description: `${errorMsg}. Opening manual credential entry...`, variant: "destructive" });
         openEdit("facebook");
         return;
       }
@@ -164,8 +165,9 @@ const AdminSocial = () => {
       } else {
         openEdit("facebook");
       }
-    } catch {
-      toast({ title: "Connection Notice", description: "Network error calling edge function. Opening credential entry...", variant: "default" });
+    } catch (err: any) {
+      const errorMsg = err.message || "Network error calling edge function";
+      toast({ title: "Edge Function Error", description: `${errorMsg}. Opening manual credential entry...`, variant: "destructive" });
       openEdit("facebook");
     }
   };
@@ -180,7 +182,8 @@ const AdminSocial = () => {
       });
 
       if (res.error || res.data?.error) {
-        toast({ title: "Connection Notice", description: "Edge function unavailable. Opening credential entry...", variant: "default" });
+        const errorMsg = res.error?.message || res.data?.error || "Edge function returned a non-2xx status code";
+        toast({ title: "Edge Function Error", description: `${errorMsg}. Opening manual credential entry...`, variant: "destructive" });
         openEdit("tiktok");
         return;
       }
@@ -190,8 +193,9 @@ const AdminSocial = () => {
       } else {
         openEdit("tiktok");
       }
-    } catch {
-      toast({ title: "Connection Notice", description: "Network error calling edge function. Opening credential entry...", variant: "default" });
+    } catch (err: any) {
+      const errorMsg = err.message || "Network error calling edge function";
+      toast({ title: "Edge Function Error", description: `${errorMsg}. Opening manual credential entry...`, variant: "destructive" });
       openEdit("tiktok");
     }
   };
@@ -206,7 +210,8 @@ const AdminSocial = () => {
       });
 
       if (res.error || res.data?.error) {
-        toast({ title: "Connection Notice", description: "Edge function unavailable. Opening credential entry...", variant: "default" });
+        const errorMsg = res.error?.message || res.data?.error || "Edge function returned a non-2xx status code";
+        toast({ title: "Edge Function Error", description: `${errorMsg}. Opening manual credential entry...`, variant: "destructive" });
         openEdit("linkedin");
         return;
       }
@@ -216,8 +221,9 @@ const AdminSocial = () => {
       } else {
         openEdit("linkedin");
       }
-    } catch {
-      toast({ title: "Connection Notice", description: "Network error calling edge function. Opening credential entry...", variant: "default" });
+    } catch (err: any) {
+      const errorMsg = err.message || "Network error calling edge function";
+      toast({ title: "Edge Function Error", description: `${errorMsg}. Opening manual credential entry...`, variant: "destructive" });
       openEdit("linkedin");
     }
   };
@@ -233,14 +239,24 @@ const AdminSocial = () => {
         body: { platform },
       });
 
+      if (res.error || res.data?.error) {
+        const errorMsg = res.error?.message || res.data?.error || "Edge function returned a non-2xx status code";
+        toast({ title: "Verification Failed", description: `${errorMsg}. Opening credential entry...`, variant: "destructive" });
+        openEdit(platform);
+        return;
+      }
+
       if (res.data?.verified) {
         toast({ title: "✅ Verified!", description: `Connected to ${res.data.page_name}` });
         await fetchConnections();
       } else {
         toast({ title: "Verification Failed", description: res.data?.reason || "Token invalid", variant: "destructive" });
+        openEdit(platform);
       }
-    } catch {
-      toast({ title: "Error", description: "Verification failed", variant: "destructive" });
+    } catch (err: any) {
+      const errorMsg = err.message || "Verification failed";
+      toast({ title: "Error", description: `${errorMsg}. Opening credential entry...`, variant: "destructive" });
+      openEdit(platform);
     } finally {
       setTesting(false);
     }
