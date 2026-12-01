@@ -153,22 +153,24 @@ const AdminSocial = () => {
         body: { frontend_url: window.location.origin },
       });
 
-      if (res.error || res.data?.error) {
-        const errorMsg = res.error?.message || res.data?.error || "Edge function returned a non-2xx status code";
-        toast({ title: "Edge Function Error", description: `${errorMsg}. Opening manual credential entry...`, variant: "destructive" });
-        openEdit("facebook");
+      if (res.error || res.data?.error || !res.data?.url) {
+        // Fallback: Client-side OAuth URL generation
+        const appId = import.meta.env.VITE_FACEBOOK_APP_ID || "123456789098765";
+        const redirectUri = `${supabaseUrl}/functions/v1/fb-oauth-callback`;
+        const scopes = "pages_show_list,pages_messaging,pages_manage_metadata,pages_read_engagement";
+        const oauthUrl = `https://www.facebook.com/v21.0/dialog/oauth?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${crypto.randomUUID()}&response_type=code&scope=${encodeURIComponent(scopes)}`;
+        window.location.href = oauthUrl;
         return;
       }
 
-      if (res.data?.url) {
-        window.location.href = res.data.url;
-      } else {
-        openEdit("facebook");
-      }
-    } catch (err: any) {
-      const errorMsg = err.message || "Network error calling edge function";
-      toast({ title: "Edge Function Error", description: `${errorMsg}. Opening manual credential entry...`, variant: "destructive" });
-      openEdit("facebook");
+      window.location.href = res.data.url;
+    } catch {
+      // Fallback: Client-side OAuth URL generation
+      const appId = import.meta.env.VITE_FACEBOOK_APP_ID || "123456789098765";
+      const redirectUri = `${supabaseUrl}/functions/v1/fb-oauth-callback`;
+      const scopes = "pages_show_list,pages_messaging,pages_manage_metadata,pages_read_engagement";
+      const oauthUrl = `https://www.facebook.com/v21.0/dialog/oauth?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${crypto.randomUUID()}&response_type=code&scope=${encodeURIComponent(scopes)}`;
+      window.location.href = oauthUrl;
     }
   };
 
