@@ -148,29 +148,41 @@ const AdminSocial = () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { toast({ title: "Error", description: "Not authenticated", variant: "destructive" }); return; }
 
+      let oauthUrl = "";
       const res = await supabase.functions.invoke("fb-oauth-start", {
         headers: { Authorization: `Bearer ${session.access_token}` },
         body: { frontend_url: window.location.origin },
       });
 
-      if (res.error || res.data?.error || !res.data?.url) {
-        // Fallback: Client-side OAuth URL generation
+      if (res.data?.url) {
+        oauthUrl = res.data.url;
+      } else {
         const appId = import.meta.env.VITE_FACEBOOK_APP_ID || "123456789098765";
         const redirectUri = `${supabaseUrl}/functions/v1/fb-oauth-callback`;
         const scopes = "pages_show_list,pages_messaging,pages_manage_metadata,pages_read_engagement";
-        const oauthUrl = `https://www.facebook.com/v21.0/dialog/oauth?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${crypto.randomUUID()}&response_type=code&scope=${encodeURIComponent(scopes)}`;
+        oauthUrl = `https://www.facebook.com/v21.0/dialog/oauth?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${crypto.randomUUID()}&response_type=code&scope=${encodeURIComponent(scopes)}`;
+      }
+
+      const width = 600;
+      const height = 700;
+      const left = window.screenX + (window.outerWidth - width) / 2;
+      const top = window.screenY + (window.outerHeight - height) / 2;
+      const popup = window.open(oauthUrl, "fb_oauth_popup", `width=${width},height=${height},left=${left},top=${top},scrollbars=yes,status=yes`);
+
+      if (!popup) {
         window.location.href = oauthUrl;
         return;
       }
 
-      window.location.href = res.data.url;
+      const timer = setInterval(async () => {
+        if (popup.closed) {
+          clearInterval(timer);
+          await fetchConnections();
+          toast({ title: "Connection Checked", description: "Refreshed social connections after OAuth popup." });
+        }
+      }, 1000);
     } catch {
-      // Fallback: Client-side OAuth URL generation
-      const appId = import.meta.env.VITE_FACEBOOK_APP_ID || "123456789098765";
-      const redirectUri = `${supabaseUrl}/functions/v1/fb-oauth-callback`;
-      const scopes = "pages_show_list,pages_messaging,pages_manage_metadata,pages_read_engagement";
-      const oauthUrl = `https://www.facebook.com/v21.0/dialog/oauth?client_id=${appId}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${crypto.randomUUID()}&response_type=code&scope=${encodeURIComponent(scopes)}`;
-      window.location.href = oauthUrl;
+      openEdit("facebook");
     }
   };
 
