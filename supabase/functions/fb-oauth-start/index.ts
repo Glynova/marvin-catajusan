@@ -31,15 +31,24 @@ serve(async (req) => {
       );
     }
 
+    let frontendUrl = "https://ais-dev-mwdh3kl53b7fhqc4z5onym-924810279337.asia-northeast1.run.app";
+    try {
+      const body = await req.json().catch(() => ({}));
+      if (body.frontend_url) {
+        frontendUrl = body.frontend_url;
+      }
+    } catch {
+      // ignore
+    }
+
     const redirectUri = `${supabaseUrl}/functions/v1/fb-oauth-callback`;
     const state = crypto.randomUUID();
 
-    // Optionally store state in webhook_logs for audit
     const serviceClient = createClient(supabaseUrl, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
     await serviceClient.from("webhook_logs").insert({
       platform: "facebook_oauth_start",
       signature_valid: true,
-      payload: { state, redirect_uri: redirectUri },
+      payload: { state, redirect_uri: redirectUri, frontend_url: frontendUrl },
     });
 
     const scopes = [

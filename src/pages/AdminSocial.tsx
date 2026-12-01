@@ -150,6 +150,7 @@ const AdminSocial = () => {
 
       const res = await supabase.functions.invoke("fb-oauth-start", {
         headers: { Authorization: `Bearer ${session.access_token}` },
+        body: { frontend_url: window.location.origin },
       });
 
       if (res.error || res.data?.error) {

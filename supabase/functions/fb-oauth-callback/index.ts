@@ -3,16 +3,47 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
 serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders });
+  }
+
   const url = new URL(req.url);
   const code = url.searchParams.get("code");
+  const state = url.searchParams.get("state");
   const error = url.searchParams.get("error");
   const errorDescription = url.searchParams.get("error_description");
 
-  const frontendUrl = Deno.env.get("FRONTEND_URL") || "https://ais-dev-mwdh3kl53b7fhqc4z5onym-924810279337.asia-northeast1.run.app/admin/social";
+  let frontendBase = "https://ais-dev-mwdh3kl53b7fhqc4z5onym-924810279337.asia-northeast1.run.app";
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const supabase = createClient(supabaseUrl!, supabaseServiceKey);
+
+  if (state) {
+    try {
+      const { data: logData } = await supabase
+        .from("webhook_logs")
+        .select("payload")
+        .eq("platform", "facebook_oauth_start")
+        .order("created_at", { ascending: false })
+        .limit(10);
+
+      if (logData) {
+        const found = logData.find((l: any) => l.payload?.state === state);
+        if (found?.payload?.frontend_url) {
+          frontendBase = found.payload.frontend_url;
+        }
+      }
+    } catch {
+      // fallback
+    }
+  }
+
+  const frontendUrl = `${frontendBase}/admin/social`;
 
   if (error || !code) {
     console.error(`[fb-oauth-callback] OAuth error: ${error} - ${errorDescription}`);
@@ -22,7 +53,6 @@ serve(async (req) => {
   try {
     const appId = Deno.env.get("META_APP_ID");
     const appSecret = Deno.env.get("META_APP_SECRET");
-    const supabaseUrl = Deno.env.get("SUPABASE_URL");
 
     if (!appId || !appSecret || !supabaseUrl) {
       throw new Error("Missing Meta OAuth environment variables on server.");
@@ -66,10 +96,7 @@ serve(async (req) => {
     const subData = await subRes.json();
     console.log("[fb-oauth-callback] Page subscription response:", subData);
 
-    // 4. Save connection and encrypted secret server-side
-    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
-
+    // 4. Save connection and secret server-side
     const { data: conn, error: connErr } = await supabase
       .from("platform_connections")
       .upsert({
@@ -85,7 +112,6 @@ serve(async (req) => {
 
     if (connErr) throw connErr;
 
-    // Save masked/encrypted secret
     const maskedSecret = `EAAB••••${pageAccessToken.slice(-4)}`;
     await supabase.from("platform_secrets").upsert({
       connection_id: conn.id,
