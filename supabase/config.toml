@@ -8,3 +8,6 @@ verify_jwt = false
 
 [functions.fb-oauth-callback]
 verify_jwt = false
+
+[functions.ping]
+verify_jwt = false
