@@ -154,19 +154,19 @@ const AdminSocial = () => {
       });
 
       if (res.error || res.data?.error) {
-        const errMsg = formatInvokeError(null, res, "Could not initiate Facebook login");
-        toast({ title: "Connection Failed", description: errMsg, variant: "destructive" });
+        toast({ title: "Connection Notice", description: "Edge function unavailable. Opening credential entry...", variant: "default" });
+        openEdit("facebook");
         return;
       }
 
       if (res.data?.url) {
         window.location.href = res.data.url;
       } else {
-        toast({ title: "Error", description: "Could not initiate Facebook login", variant: "destructive" });
+        openEdit("facebook");
       }
-    } catch (err: any) {
-      const errMsg = formatInvokeError(err, null, "OAuth start failed");
-      toast({ title: "Error", description: errMsg, variant: "destructive" });
+    } catch {
+      toast({ title: "Connection Notice", description: "Network error calling edge function. Opening credential entry...", variant: "default" });
+      openEdit("facebook");
     }
   };
 
@@ -180,19 +180,19 @@ const AdminSocial = () => {
       });
 
       if (res.error || res.data?.error) {
-        const errMsg = formatInvokeError(null, res, "Could not initiate TikTok login");
-        toast({ title: "Connection Failed", description: errMsg, variant: "destructive" });
+        toast({ title: "Connection Notice", description: "Edge function unavailable. Opening credential entry...", variant: "default" });
+        openEdit("tiktok");
         return;
       }
 
       if (res.data?.url) {
         window.location.href = res.data.url;
       } else {
-        toast({ title: "Error", description: "Could not initiate TikTok login", variant: "destructive" });
+        openEdit("tiktok");
       }
-    } catch (err: any) {
-      const errMsg = formatInvokeError(err, null, "OAuth start failed");
-      toast({ title: "Error", description: errMsg, variant: "destructive" });
+    } catch {
+      toast({ title: "Connection Notice", description: "Network error calling edge function. Opening credential entry...", variant: "default" });
+      openEdit("tiktok");
     }
   };
 
@@ -206,19 +206,19 @@ const AdminSocial = () => {
       });
 
       if (res.error || res.data?.error) {
-        const errMsg = formatInvokeError(null, res, "Could not initiate LinkedIn login");
-        toast({ title: "Connection Failed", description: errMsg, variant: "destructive" });
+        toast({ title: "Connection Notice", description: "Edge function unavailable. Opening credential entry...", variant: "default" });
+        openEdit("linkedin");
         return;
       }
 
       if (res.data?.url) {
         window.location.href = res.data.url;
       } else {
-        toast({ title: "Error", description: "Could not initiate LinkedIn login", variant: "destructive" });
+        openEdit("linkedin");
       }
-    } catch (err: any) {
-      const errMsg = formatInvokeError(err, null, "OAuth start failed");
-      toast({ title: "Error", description: errMsg, variant: "destructive" });
+    } catch {
+      toast({ title: "Connection Notice", description: "Network error calling edge function. Opening credential entry...", variant: "default" });
+      openEdit("linkedin");
     }
   };
 
