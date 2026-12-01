@@ -8,7 +8,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   MessageCircle, Send, Search, User, Tag, Clock,
-  Facebook, Instagram, Linkedin, MessageSquare
+  Facebook, Instagram, Linkedin, MessageSquare, Bot
 } from "lucide-react";
 
 interface Conversation {
@@ -156,6 +156,87 @@ const UnifiedInbox = () => {
     setSending(false);
   };
 
+  const [triggeringAI, setTriggeringAI] = useState(false);
+
+  const handleTriggerAIAutoReply = async () => {
+    if (!selectedConvo) return;
+    setTriggeringAI(true);
+    try {
+      const lastClientMsg = messages.filter(m => m.sender === "client").pop()?.message_text || selectedConvo.last_message || "Hello";
+
+      let aiReply = "Hi! Thanks for reaching out. We build custom web apps, automation systems, and growth funnels. How can we help you today?";
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const res = await supabase.functions.invoke("chatbot-test", {
+          headers: session ? { Authorization: `Bearer ${session.access_token}` } : {},
+          body: { message: lastClientMsg, platform: selectedConvo.platform },
+        });
+        if (res.data?.bot_reply) {
+          aiReply = res.data.bot_reply;
+        }
+      } catch {
+        // use fallback reply
+      }
+
+      const { error } = await supabase.from("messages").insert({
+        conversation_id: selectedConvo.id,
+        sender: "admin",
+        message_text: aiReply,
+        platform: selectedConvo.platform,
+      });
+
+      if (!error) {
+        await supabase.from("conversations").update({
+          last_message: aiReply,
+          updated_at: new Date().toISOString(),
+        }).eq("id", selectedConvo.id);
+
+        if (selectedConvo.platform === "facebook") {
+          const { data: conn } = await supabase
+            .from("social_connections")
+            .select("access_token")
+            .eq("platform", "facebook")
+            .maybeSingle();
+
+          if (conn?.access_token) {
+            const fbRes = await fetch(
+              `https://graph.facebook.com/v18.0/me/messages?access_token=${conn.access_token}`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  recipient: { id: selectedConvo.sender_id },
+                  message: { text: aiReply },
+                }),
+              }
+            );
+            const fbData = await fbRes.json();
+            if (fbRes.ok) {
+              toast({ title: "🤖 AI Reply Pushed to Messenger!", description: "AI response successfully sent to Facebook Messenger!" });
+            } else {
+              toast({ title: "Messenger Sync Notice", description: fbData.error?.message || "Saved internally. Connect valid Page Token to push to FB.", variant: "default" });
+            }
+          } else {
+            toast({ title: "AI Reply Generated", description: "Saved internally (Facebook token not connected)." });
+          }
+        } else {
+          toast({ title: "🤖 AI Reply Sent!", description: "AI response generated and sent." });
+        }
+
+        const { data } = await supabase
+          .from("messages")
+          .select("*")
+          .eq("conversation_id", selectedConvo.id)
+          .order("created_at", { ascending: true });
+        if (data) setMessages(data as Message[]);
+      }
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message || "Failed to generate AI reply", variant: "destructive" });
+    } finally {
+      setTriggeringAI(false);
+    }
+  };
+
   const toggleTag = async (convo: Conversation, tag: string) => {
     const currentTags = convo.tags || [];
     const newTags = currentTags.includes(tag)
@@ -263,21 +344,33 @@ const UnifiedInbox = () => {
           {selectedConvo ? (
             <>
               {/* Chat header */}
-              <div className="p-3 border-b border-border flex items-center gap-2">
-                <Avatar className="h-7 w-7">
-                  <AvatarFallback className="text-[10px] bg-primary/10 text-primary">
-                    {selectedConvo.sender_name.slice(0, 2).toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
-                <div>
-                  <p className="text-xs font-medium">{selectedConvo.sender_name}</p>
-                  <div className="flex items-center gap-1">
-                    <span className={getPlatformInfo(selectedConvo.platform).color}>
-                      {getPlatformInfo(selectedConvo.platform).icon}
-                    </span>
-                    <span className="text-[10px] text-muted-foreground capitalize">{selectedConvo.platform}</span>
+              <div className="p-3 border-b border-border flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Avatar className="h-7 w-7">
+                    <AvatarFallback className="text-[10px] bg-primary/10 text-primary">
+                      {selectedConvo.sender_name.slice(0, 2).toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div>
+                    <p className="text-xs font-medium">{selectedConvo.sender_name}</p>
+                    <div className="flex items-center gap-1">
+                      <span className={getPlatformInfo(selectedConvo.platform).color}>
+                        {getPlatformInfo(selectedConvo.platform).icon}
+                      </span>
+                      <span className="text-[10px] text-muted-foreground capitalize">{selectedConvo.platform}</span>
+                    </div>
                   </div>
                 </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs gap-1"
+                  onClick={handleTriggerAIAutoReply}
+                  disabled={triggeringAI}
+                >
+                  {triggeringAI ? <Bot className="h-3 w-3 animate-spin" /> : <Bot className="h-3 w-3 text-primary" />}
+                  <span>{triggeringAI ? "Thinking..." : "AI Auto-Reply"}</span>
+                </Button>
               </div>
 
               {/* Messages */}
